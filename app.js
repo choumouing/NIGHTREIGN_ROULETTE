@@ -1051,11 +1051,7 @@ function drawSegment(ctx, entry, index, total, radius, startAngle, endAngle, siz
 }
 
 function drawSegmentText(ctx, entry, midAngle, edgeRadius, total, hasImage, radius) {
-  const normalized = normalizeAngle(midAngle);
   let rotation = midAngle + Math.PI / 2;
-  if (normalized > Math.PI / 2 && normalized < Math.PI * 1.5) {
-    rotation += Math.PI;
-  }
   const fontSize = Math.max(13, Math.min(24, radius * (total > 12 ? 0.074 : 0.086)));
   const textRadius = edgeRadius * (total > 12 ? 0.68 : 0.73);
   const lines = splitLabel(getDisplayName(entry), total > 12 ? 3 : 4);
@@ -1140,11 +1136,6 @@ function splitLabel(text, maxCharsPerLine) {
     lines.push(chars.slice(index, index + maxCharsPerLine).join(""));
   }
   return lines.slice(0, 3);
-}
-
-function normalizeAngle(angle) {
-  const fullCircle = Math.PI * 2;
-  return ((angle % fullCircle) + fullCircle) % fullCircle;
 }
 
 async function handleStartDraw() {
