@@ -1,4 +1,6 @@
 const STORAGE_KEY = "dual-wheel-match-tool-v1";
+const EXPORT_APP_ID = "dual-wheel-match-tool";
+const EXPORT_FORMAT_VERSION = 1;
 const DEFAULT_TEXT_COLOR = "#16333d";
 const DEFAULT_ROLE_NAMES = [
   "追踪者",
@@ -67,6 +69,9 @@ function cacheDom() {
   dom.appShell = document.getElementById("appShell");
   dom.startButton = document.getElementById("startButton");
   dom.clearHistoryButton = document.getElementById("clearHistoryButton");
+  dom.exportConfigButton = document.getElementById("exportConfigButton");
+  dom.importConfigInput = document.getElementById("importConfigInput");
+  dom.importConfigLabel = document.getElementById("importConfigLabel");
   dom.finalResult = document.getElementById("finalResult");
   dom.stageText = document.getElementById("stageText");
   dom.roleResultText = document.getElementById("roleResultText");
@@ -115,13 +120,13 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      applyLoadedState(defaults);
+      applyLoadedState(withDefaultUiSnapshot(defaults));
       return;
     }
-    applyLoadedState(normalizeState(JSON.parse(raw), defaults));
+    applyLoadedState(normalizeStoredState(JSON.parse(raw), defaults));
   } catch (error) {
     console.warn("无法读取本地配置，已回退到默认配置。", error);
-    applyLoadedState(defaults);
+    applyLoadedState(withDefaultUiSnapshot(defaults));
   }
 }
 
@@ -130,10 +135,21 @@ function applyLoadedState(loaded) {
   state.playstyles = loaded.playstyles;
   state.settings = loaded.settings;
   state.history = loaded.history;
+  state.ui.currentRoleId = loaded.uiSnapshot.currentRoleId;
+  state.ui.currentItemId = loaded.uiSnapshot.currentItemId;
+  state.ui.stage = loaded.uiSnapshot.stage;
+  state.ui.rotations = {
+    role: loaded.uiSnapshot.rotations.role,
+    item: loaded.uiSnapshot.rotations.item
+  };
+  state.ui.isSpinning = false;
+  state.ui.roleEntries = [];
+  state.ui.itemEntries = [];
 }
 
-function normalizeState(raw, defaults) {
-  const roleMap = new Map(Array.isArray(raw.roles) ? raw.roles.map((role) => [role.id, role]) : []);
+function normalizeStoredState(raw, defaults) {
+  const payload = extractConfigPayload(raw);
+  const roleMap = new Map(Array.isArray(payload.roles) ? payload.roles.map((role) => [role.id, role]) : []);
   const roles = defaults.roles.map((role) => {
     const saved = roleMap.get(role.id);
     return {
@@ -144,21 +160,22 @@ function normalizeState(raw, defaults) {
     };
   });
 
-  const playstyles = Array.isArray(raw.playstyles)
-    ? raw.playstyles.map((item, index) => normalizePlaystyle(item, index, roles))
+  const playstyles = Array.isArray(payload.playstyles)
+    ? payload.playstyles.map((item, index) => normalizePlaystyle(item, index, roles))
     : defaults.playstyles;
 
   return {
     roles,
     playstyles,
     settings: {
-      backgroundImage: typeof raw.settings?.backgroundImage === "string" ? raw.settings.backgroundImage : ""
+      backgroundImage: typeof payload.settings?.backgroundImage === "string" ? payload.settings.backgroundImage : ""
     },
-    history: Array.isArray(raw.history)
-      ? raw.history
+    history: Array.isArray(payload.history)
+      ? payload.history
           .filter((entry) => entry && typeof entry.combo === "string" && typeof entry.timestamp === "number")
           .slice(0, 5)
-      : []
+      : [],
+    uiSnapshot: normalizeUiSnapshot(payload.uiSnapshot, roles, playstyles)
   };
 }
 
@@ -174,17 +191,88 @@ function normalizePlaystyle(item, index, roles) {
   };
 }
 
+function withDefaultUiSnapshot(data) {
+  return {
+    ...data,
+    uiSnapshot: {
+      stage: "idle",
+      currentRoleId: "",
+      currentItemId: "",
+      rotations: { role: 0, item: 0 }
+    }
+  };
+}
+
+function extractConfigPayload(raw) {
+  if (raw?.appId === EXPORT_APP_ID && raw?.payload && typeof raw.payload === "object") {
+    return raw.payload;
+  }
+  return raw || {};
+}
+
+function isExportConfigFile(raw) {
+  return raw?.appId === EXPORT_APP_ID && typeof raw?.payload === "object";
+}
+
+function normalizeUiSnapshot(snapshot, roles, playstyles) {
+  const roleId = typeof snapshot?.currentRoleId === "string" ? snapshot.currentRoleId : "";
+  const itemId = typeof snapshot?.currentItemId === "string" ? snapshot.currentItemId : "";
+  const role = roles.find((entry) => entry.id === roleId && entry.enabled);
+  const item = playstyles.find((entry) => entry.id === itemId && entry.enabled);
+  const isPairValid =
+    Boolean(role) &&
+    Boolean(item) &&
+    (item.bindings.length === 0 || item.bindings.includes(role.id));
+
+  return {
+    stage: snapshot?.stage === "complete" && isPairValid ? "complete" : "idle",
+    currentRoleId: snapshot?.stage === "complete" && isPairValid ? role.id : "",
+    currentItemId: snapshot?.stage === "complete" && isPairValid ? item.id : "",
+    rotations: {
+      role: normalizeRotation(snapshot?.rotations?.role),
+      item: normalizeRotation(snapshot?.rotations?.item)
+    }
+  };
+}
+
+function normalizeRotation(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return 0;
+  }
+  return ((numeric % 360) + 360) % 360;
+}
+
+function buildPersistedState() {
+  return {
+    roles: state.roles,
+    playstyles: state.playstyles,
+    settings: state.settings,
+    history: state.history.slice(0, 5),
+    uiSnapshot: getUiSnapshot()
+  };
+}
+
+function getUiSnapshot() {
+  const isComplete =
+    state.ui.stage === "complete" &&
+    state.ui.currentRoleId &&
+    state.ui.currentItemId;
+
+  return {
+    stage: isComplete ? "complete" : "idle",
+    currentRoleId: isComplete ? state.ui.currentRoleId : "",
+    currentItemId: isComplete ? state.ui.currentItemId : "",
+    rotations: {
+      role: normalizeRotation(state.ui.rotations.role),
+      item: normalizeRotation(state.ui.rotations.item)
+    }
+  };
+}
+
 function saveState() {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        roles: state.roles,
-        playstyles: state.playstyles,
-        settings: state.settings,
-        history: state.history.slice(0, 5)
-      })
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(buildPersistedState()));
   } catch (error) {
     console.warn("保存本地配置失败，可能是浏览器存储空间不足。", error);
   }
@@ -232,6 +320,8 @@ function createPlaystyle(name) {
 function bindEvents() {
   dom.startButton.addEventListener("click", handleStartDraw);
   dom.clearHistoryButton.addEventListener("click", handleClearHistory);
+  dom.exportConfigButton.addEventListener("click", handleExportConfig);
+  dom.importConfigInput.addEventListener("change", handleImportConfig);
   dom.backgroundUpload.addEventListener("change", handleBackgroundUpload);
   dom.clearBackgroundButton.addEventListener("click", () => {
     state.settings.backgroundImage = "";
@@ -264,6 +354,10 @@ function syncWheelPools() {
   }
   dom.startButton.disabled = state.ui.isSpinning || getDrawableRoles().length === 0;
   dom.clearHistoryButton.disabled = state.ui.isSpinning || state.history.length === 0;
+  dom.exportConfigButton.disabled = state.ui.isSpinning;
+  dom.importConfigInput.disabled = state.ui.isSpinning;
+  dom.importConfigLabel.classList.toggle("is-disabled", state.ui.isSpinning);
+  dom.importConfigLabel.setAttribute("aria-disabled", String(state.ui.isSpinning));
   dom.appShell.classList.toggle("is-busy", state.ui.isSpinning);
 }
 
@@ -291,8 +385,10 @@ function reconcileResultSelection() {
     return;
   }
   const item = state.playstyles.find((entry) => entry.id === state.ui.currentItemId && entry.enabled);
-  if (!item) {
+  const isItemEligible = Boolean(item) && (item.bindings.length === 0 || item.bindings.includes(role.id));
+  if (!isItemEligible) {
     state.ui.currentItemId = "";
+    state.ui.stage = "idle";
   }
 }
 
@@ -658,6 +754,104 @@ function handleClearHistory() {
   renderHistory();
 }
 
+async function handleExportConfig() {
+  if (state.ui.isSpinning) {
+    return;
+  }
+
+  const exportData = {
+    appId: EXPORT_APP_ID,
+    formatVersion: EXPORT_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    payload: buildPersistedState()
+  };
+
+  try {
+    const saved = await saveConfigFile(
+      `dual-wheel-config-${formatFileTimestamp(Date.now())}.json`,
+      JSON.stringify(exportData, null, 2)
+    );
+    if (!saved) {
+      return;
+    }
+  } catch (error) {
+    console.warn("导出配置失败。", error);
+    window.alert("导出配置失败，请重试。");
+  }
+}
+
+async function handleImportConfig(event) {
+  const file = event.target.files?.[0];
+  if (!file) {
+    return;
+  }
+
+  try {
+    const importedText = await file.text();
+    const importedData = JSON.parse(importedText);
+    if (!isExportConfigFile(importedData)) {
+      throw new Error("invalid-config-file");
+    }
+    const normalized = normalizeStoredState(importedData, createDefaultState());
+
+    imageCache.clear();
+    applyLoadedState(normalized);
+    syncWheelPools();
+    applyBackground();
+    renderRoleManager();
+    renderPlaystyleManager();
+    renderSummary();
+    renderHistory();
+    renderResultState();
+    renderWheelText();
+    renderWheels();
+    saveState();
+  } catch (error) {
+    console.warn("导入配置失败。", error);
+    window.alert("导入配置失败，请确认所选文件是本工具导出的 JSON 配置。");
+  } finally {
+    event.target.value = "";
+  }
+}
+
+async function saveConfigFile(fileName, content) {
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      const fileHandle = await window.showSaveFilePicker({
+        suggestedName: fileName,
+        types: [
+          {
+            description: "JSON 配置文件",
+            accept: {
+              "application/json": [".json"]
+            }
+          }
+        ]
+      });
+      const writable = await fileHandle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      return true;
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
 async function handleImageInput(file, onSuccess) {
   if (!file) {
     return;
@@ -738,6 +932,8 @@ function loadImage(src) {
 function renderWheels() {
   renderWheelCanvas("role", state.ui.roleEntries, "角色池");
   renderWheelCanvas("item", state.ui.itemEntries, state.ui.currentRoleId ? "匹配池" : "玩法池");
+  applyWheelRotation("role");
+  applyWheelRotation("item");
 }
 
 async function renderWheelCanvas(type, entries, centerLabel) {
@@ -999,6 +1195,7 @@ async function handleStartDraw() {
   state.ui.isSpinning = false;
   pushHistory(`${getDisplayName(role)} + ${getDisplayName(item)}`);
   syncWheelPools();
+  saveState();
   renderSummary();
   renderResultState();
   renderWheelText();
@@ -1009,6 +1206,14 @@ function resetWheelRotation(type) {
   state.ui.rotations[type] = 0;
   canvas.style.transition = "none";
   canvas.style.transform = "rotate(0deg)";
+  void canvas.offsetWidth;
+  canvas.style.transition = "";
+}
+
+function applyWheelRotation(type) {
+  const canvas = type === "role" ? dom.roleWheelCanvas : dom.itemWheelCanvas;
+  canvas.style.transition = "none";
+  canvas.style.transform = `rotate(${normalizeRotation(state.ui.rotations[type])}deg)`;
   void canvas.offsetWidth;
   canvas.style.transition = "";
 }
@@ -1066,6 +1271,19 @@ function formatTimestamp(timestamp) {
     minute: "2-digit",
     second: "2-digit"
   });
+}
+
+function formatFileTimestamp(timestamp) {
+  const date = new Date(timestamp);
+  const parts = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+    String(date.getHours()).padStart(2, "0"),
+    String(date.getMinutes()).padStart(2, "0"),
+    String(date.getSeconds()).padStart(2, "0")
+  ];
+  return `${parts[0]}${parts[1]}${parts[2]}-${parts[3]}${parts[4]}${parts[5]}`;
 }
 
 function escapeHtml(value) {

@@ -151,12 +151,17 @@ button:hover,
 }
 
 button:disabled,
+.upload-btn.is-disabled,
 .app-shell.is-busy .config-area button,
 .app-shell.is-busy .config-area .upload-btn,
 .app-shell.is-busy .config-area input,
 .app-shell.is-busy .config-area label {
   cursor: not-allowed;
   opacity: 0.62;
+}
+
+.upload-btn.is-disabled {
+  pointer-events: none;
 }
 
 .app-shell.is-busy .config-area {
