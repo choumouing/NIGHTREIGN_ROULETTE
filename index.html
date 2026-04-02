@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>双转盘随机配对</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="page-background" id="pageBackground" aria-hidden="true"></div>
+  <main class="app-shell" id="appShell">
+    <header class="hero panel">
+      <div class="hero-copy">
+        <span class="eyebrow">Dual Wheel Match</span>
+        <h1>双转盘随机配对</h1>
+        <p>先抽角色，再抽玩法/武器。</p>
+      </div>
+      <div class="hero-actions">
+        <button class="primary-btn" id="startButton" type="button">开始抽取</button>
+        <button class="secondary-btn" id="clearHistoryButton" type="button">清空抽取历史</button>
+      </div>
+    </header>
+
+    <section class="result-banner panel">
+      <div class="result-copy">
+        <span class="eyebrow">Final Result</span>
+        <h2 id="finalResult" aria-live="polite">等待开始抽取</h2>
+        <p id="stageText">角色转盘与玩法/武器转盘已就绪。</p>
+      </div>
+      <div class="result-meta">
+        <div class="meta-chip">
+          <span class="meta-label">最近角色</span>
+          <strong id="roleResultText">未抽取</strong>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">最近玩法/武器</span>
+          <strong id="itemResultText">未抽取</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="wheel-grid">
+      <article class="wheel-card panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Wheel A</span>
+            <h3>角色转盘</h3>
+          </div>
+          <p>角色池固定 10 个角色，可启用或禁用。</p>
+        </div>
+        <div class="wheel-frame">
+          <div class="pointer" aria-hidden="true"></div>
+          <canvas class="wheel-canvas" id="roleWheelCanvas" width="600" height="600"></canvas>
+        </div>
+        <div class="wheel-foot">
+          <strong id="roleWheelCaption">当前展示所有启用角色</strong>
+          <p id="roleCompatibilityNote">系统会优先从当前仍有可匹配玩法的启用角色中进行抽取。</p>
+        </div>
+      </article>
+
+      <article class="wheel-card panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Wheel B</span>
+            <h3>玩法 / 武器转盘</h3>
+          </div>
+          <p>会根据已抽中的角色，自动切换到可匹配的玩法池。</p>
+        </div>
+        <div class="wheel-frame">
+          <div class="pointer" aria-hidden="true"></div>
+          <canvas class="wheel-canvas" id="itemWheelCanvas" width="600" height="600"></canvas>
+        </div>
+        <div class="wheel-foot">
+          <strong id="itemWheelCaption">当前展示所有启用玩法/武器</strong>
+          <p id="itemWheelHint">若玩法未绑定任何角色，则默认所有角色都可抽到。</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="dashboard-grid config-area">
+      <article class="panel settings-panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Visual</span>
+            <h3>页面与通用设置</h3>
+          </div>
+        </div>
+        <div class="settings-stack">
+          <div class="settings-box">
+            <h4>背景图</h4>
+            <p>支持上传本地图片作为页面背景，图片会压缩后保存到浏览器本地存储。</p>
+            <div class="button-row">
+              <label class="upload-btn" for="backgroundUpload">
+                上传背景图
+              </label>
+              <input id="backgroundUpload" type="file" accept="image/*" hidden>
+              <button class="ghost-btn" id="clearBackgroundButton" type="button">移除背景图</button>
+            </div>
+          </div>
+          <div class="settings-box compact">
+            <h4>当前配置概览</h4>
+            <dl class="stats-list" id="summaryStats"></dl>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel history-panel">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">History</span>
+            <h3>最近 5 次抽取</h3>
+          </div>
+        </div>
+        <ol class="history-list" id="historyList"></ol>
+      </article>
+    </section>
+
+    <section class="panel manager-panel config-area">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Roles</span>
+          <h3>角色池管理</h3>
+        </div>
+        <p>基础角色固定，不支持新增或删除，仅支持启用状态与视觉自定义。</p>
+      </div>
+      <div class="manager-list" id="roleList"></div>
+    </section>
+
+    <section class="panel manager-panel config-area">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Modes / Weapons</span>
+          <h3>玩法 / 武器池管理</h3>
+        </div>
+        <p>支持新增、删除、重命名、禁用、上传图片以及绑定角色。</p>
+      </div>
+      <form class="add-form" id="addPlaystyleForm">
+        <input class="text-input" id="newPlaystyleName" type="text" maxlength="24" placeholder="输入新玩法/武器名称">
+        <button class="primary-btn small" type="submit">新增玩法 / 武器</button>
+      </form>
+      <div class="manager-list" id="playstyleList"></div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
